@@ -4,6 +4,7 @@ import { Search } from '@element-plus/icons-vue'
 import DiagnosisDialog from '@renderer/components/settings/DiagnosisDialog.vue'
 import LogoManagerCard from '@renderer/components/settings/LogoManagerCard.vue'
 import PrintSettingsCard from '@renderer/components/settings/PrintSettingsCard.vue'
+import ScannerSettingsCard from '@renderer/components/settings/ScannerSettingsCard.vue'
 import ShopInfoCard from '@renderer/components/settings/ShopInfoCard.vue'
 import { usePrintingStore } from '@renderer/stores/printing.store'
 
@@ -12,9 +13,10 @@ import { usePrintingStore } from '@renderer/stores/printing.store'
  *
  * 卡片组件自治（各自加载/保存/toast 闭环——DiagnosisDialog 拆分先例的推广）：
  * - ShopInfoCard       卡片一：店铺信息（settings:get/set）
- * - PrintSettingsCard  卡片二：打印设置（通道/测试打印/编码探针/高级实验区）
- * - LogoManagerCard    卡片三：小票多 Logo 管理
- * - 卡片四打印机诊断本页内联（本体仅 printing store 的两个按钮编排，
+ * - ScannerSettingsCard 卡片二：扫码设置（强制输入大小写）
+ * - PrintSettingsCard  卡片三：打印设置（通道/测试打印/编码探针/高级实验区）
+ * - LogoManagerCard    卡片四：小票多 Logo 管理
+ * - 卡片五打印机诊断本页内联（本体仅 printing store 的两个按钮编排，
  *   报告对话框为 DiagnosisDialog——T10 既有拆分）
  *
  * 卡片骨架共享样式在 assets/settings-cards.css（本页经非 scoped style 块
@@ -38,11 +40,13 @@ const diagnosisDialogVisible = computed(
         系统设置
       </h1>
       <p class="page-head__sub">
-        店铺信息、打印通道与小票 Logo 集中管理
+        店铺信息、扫码输入、打印通道与小票 Logo 集中管理
       </p>
     </header>
 
     <ShopInfoCard />
+
+    <ScannerSettingsCard />
 
     <PrintSettingsCard />
 

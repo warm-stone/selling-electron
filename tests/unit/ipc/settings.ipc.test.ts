@@ -66,6 +66,7 @@ describe('settings.ipc 纯映射：rowsToAppSettings', () => {
     expect(rowsToAppSettings({})).toEqual(DEFAULT_APP_SETTINGS)
     expect(DEFAULT_APP_SETTINGS.printer_channel).toBe('spooler')
     expect(DEFAULT_APP_SETTINGS.auto_cut).toBe(true)
+    expect(DEFAULT_APP_SETTINGS.scanner_case).toBe('none')
     expect('logo_path' in DEFAULT_APP_SETTINGS).toBe(false)
   })
 
@@ -82,6 +83,7 @@ describe('settings.ipc 纯映射：rowsToAppSettings', () => {
       tcp_port: '9100',
       com_port: '\\\\.\\COM3',
       auto_cut: '0',
+      scanner_case: 'upper',
       // v2：driver 通道实验键（DB 有行 → 条件产出归一值）
       driver_dpi: '203',
       driver_use_default_page_size: '1'
@@ -96,6 +98,7 @@ describe('settings.ipc 纯映射：rowsToAppSettings', () => {
       tcp_port: 9100,
       com_port: '\\\\.\\COM3',
       auto_cut: false,
+      scanner_case: 'upper',
       driver_dpi: 203,
       driver_use_default_page_size: true
     })
@@ -150,6 +153,15 @@ describe('settings.ipc 纯映射：appSettingsPatchToKv（settings:set 序列化
     expect(appSettingsPatchToKv({ printer_channel: 'bluetooth' as never })).toEqual({
       printer_channel: 'spooler'
     })
+  })
+
+  it('scanner_case：合法值原样序列化；非法值回落 none', () => {
+    expect(appSettingsPatchToKv({ scanner_case: 'upper' })).toEqual({ scanner_case: 'upper' })
+    expect(appSettingsPatchToKv({ scanner_case: 'lower' })).toEqual({ scanner_case: 'lower' })
+    expect(appSettingsPatchToKv({ scanner_case: 'none' })).toEqual({ scanner_case: 'none' })
+    expect(
+      appSettingsPatchToKv({ scanner_case: 'garbage' as unknown as AppSettings['scanner_case'] })
+    ).toEqual({ scanner_case: 'none' })
   })
 
   it("round-trip：patch → kv → rowsToAppSettings 值语义一致（v2 实验键随行：203 → '203' → 203）", () => {
@@ -219,6 +231,25 @@ describe('settings.ipc v2：appSettingsPatchToKv driver 实验键写侧序列化
 
   it('两键缺省 → 不产出条目（既有键不受新键波及）', () => {
     expect(appSettingsPatchToKv({ shop_name: '我的小店' })).toEqual({ shop_name: '我的小店' })
+  })
+})
+
+describe('settings.ipc：scanner_case（扫码枪强制输入）读侧归一与写侧校验', () => {
+  it("合法值 'none'/'upper'/'lower' 原样映射；缺省/脏值回落 'none'", () => {
+    expect(rowsToAppSettings({ scanner_case: 'none' }).scanner_case).toBe('none')
+    expect(rowsToAppSettings({ scanner_case: 'upper' }).scanner_case).toBe('upper')
+    expect(rowsToAppSettings({ scanner_case: 'lower' }).scanner_case).toBe('lower')
+    expect(rowsToAppSettings({ scanner_case: 'garbage' }).scanner_case).toBe('none')
+    expect(rowsToAppSettings({}).scanner_case).toBe('none')
+  })
+
+  it('validateSettingsPatch：三种合法值不抛，非法值中文报错并回显当前值', () => {
+    expect(() => validateSettingsPatch({ scanner_case: 'none' })).not.toThrow()
+    expect(() => validateSettingsPatch({ scanner_case: 'upper' })).not.toThrow()
+    expect(() => validateSettingsPatch({ scanner_case: 'lower' })).not.toThrow()
+    expect(() =>
+      validateSettingsPatch({ scanner_case: 'garbage' } as unknown as Partial<AppSettings>)
+    ).toThrow('scanner_case 仅接受 none/upper/lower（不做转换/大写/小写），当前值："garbage"')
   })
 })
 
@@ -320,11 +351,11 @@ describe('settings.ipc 读通道：readRecentSalespersons（settings:getRecentSa
     expect(readRecentSalespersons(repo)).toEqual([])
   })
 
-  it('白名单不泄漏回归：settings 表含 recent_salespersons 行时 rowsToAppSettings 无该键（恰好白名单 11 键——v2 两实验键入列）', () => {
+  it('白名单不泄漏回归：settings 表含 recent_salespersons 行时 rowsToAppSettings 无该键（恰好白名单 12 键——含 scanner_case 与 v2 两实验键）', () => {
     const db = openDb()
     const repo = createSettingsRepo(db)
     repo.set(RECENT_SALESPERSONS_KEY, '["x"]')
-    // v2：实验键有行 → 白名单扩为 11 键（改清单非删断言——T1 learnings 预言兑现）
+    // scanner_case / v2 实验键 → 白名单扩为 12 键（改清单非删断言——T1 learnings 预言兑现）
     repo.set('driver_dpi', '203')
     repo.set('driver_use_default_page_size', '1')
     // 前置成立性：行确实已写入 settings 表
@@ -341,6 +372,7 @@ describe('settings.ipc 读通道：readRecentSalespersons（settings:getRecentSa
         'printer_channel',
         'printer_name',
         'receipt_note',
+        'scanner_case',
         'shop_name',
         'shop_phone',
         'tcp_host',

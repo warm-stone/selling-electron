@@ -12,10 +12,17 @@
  */
 import type { BrowserWindow } from 'electron'
 import { BarcodeDetector } from './barcode-detector'
+import type { ScannerCase } from '../../shared/types'
+import { applyScannerCase } from '../../shared/utils/scanner-case'
 
 export function attachScannerBridge(
   win: BrowserWindow,
-  onBarcode: (code: string) => void
+  onBarcode: (code: string) => void,
+  /**
+   * 当前扫码大小写模式（每次扫码实时读取——设置修改后无需重启）。
+   * 仅作用于扫码枪输出；默认 'none' 保持原始行为。
+   */
+  getScannerCase: () => ScannerCase = () => 'none'
 ): void {
   const detector = new BarcodeDetector()
 
@@ -29,8 +36,9 @@ export function attachScannerBridge(
     })
 
     if (code !== null) {
-      onBarcode(code)
-      win.webContents.send('scanner:barcode', code)
+      const normalized = applyScannerCase(code, getScannerCase())
+      onBarcode(normalized)
+      win.webContents.send('scanner:barcode', normalized)
     }
   })
 }

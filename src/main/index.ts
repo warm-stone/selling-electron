@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { join } from 'path'
 import { initDatabase } from './db/database'
+import { createSettingsRepo } from './db/repositories/settings.repo'
 import { detectDbState, removeDbFiles } from './db/legacy-db'
 import { initLogger, logError, logWarn } from './common/logger'
 import { registerCustomersIpc } from './ipc/customers.ipc'
@@ -14,6 +15,8 @@ import { registerSalesIpc } from './ipc/sales.ipc'
 import { registerSettingsIpc } from './ipc/settings.ipc'
 import { registerTemplatesIpc } from './ipc/templates.ipc'
 import { attachScannerBridge } from './scanner/scanner-bridge'
+import { parseScannerCase, SCANNER_CASE_KEY } from './services/settings.service'
+import type { ScannerCase } from '../shared/types'
 
 // ── E2E 数据隔离（Task 6）：测试进程通过环境变量注入临时 userData，避免污染真实用户数据 ──
 // 必须在 app ready 前设置；正常 dev/生产环境不注入该变量，零影响
@@ -91,7 +94,7 @@ function confirmLegacyDbCleanup(): boolean {
   return true
 }
 
-function createWindow(): void {
+function createWindow(getScannerCase: () => ScannerCase): void {
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -127,7 +130,7 @@ function createWindow(): void {
 
   // 扫码枪桥（Task 11 装配 T5 交付）：命中条码由 bridge 内部统一 send('scanner:barcode')
   // 推给 preload.onBarcode；onBarcode 回调为主进程侧扩展位，无额外动作故传空。
-  attachScannerBridge(mainWindow, () => {})
+  attachScannerBridge(mainWindow, () => {}, getScannerCase)
 
   // dev：加载 electron-vite HMR 服务；prod：加载本地构建产物
   if (!app.isPackaged && process.env['ELECTRON_RENDERER_URL']) {
@@ -158,6 +161,10 @@ if (!gotTheLock) {
       return
     }
     const db = initDatabase()
+    // 扫码大小写设置每次扫码实时读取（settings 表 KV；修改后无需重启）
+    const settingsRepo = createSettingsRepo(db)
+    const getScannerCase = (): ScannerCase =>
+      parseScannerCase(settingsRepo.get(SCANNER_CASE_KEY) ?? undefined)
     registerProductsIpc(db)
     registerSalesIpc(db)
     registerCustomersIpc(db) // 计划任务 7：客户管理（list/create/update；T11 CustomersView 消费）
@@ -170,11 +177,11 @@ if (!gotTheLock) {
     registerDiagnosticsIpc(db, { printQueueBusy: printing.isBusy }) // printer-diagnostics T9：打印诊断（diagnose/repair/diagnoseExport）
     registerTemplatesIpc(db) // Task 16：小票模板（五通道 CRUD + setDefault 互斥）
 
-    createWindow()
+    createWindow(getScannerCase)
 
     // macOS dock 激活时无窗则重建
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (BrowserWindow.getAllWindows().length === 0) createWindow(getScannerCase)
     })
   })
 

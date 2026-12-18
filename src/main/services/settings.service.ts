@@ -1,7 +1,7 @@
 import { mkdir, copyFile, readFile, unlink } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, extname, join } from 'node:path'
-import type { AppSettings, LogoInfo, PrinterChannel } from '../../shared/types'
+import type { AppSettings, LogoInfo, PrinterChannel, ScannerCase } from '../../shared/types'
 import type { LogoRow } from '../db/repositories/logo.repo'
 import { pngBufferToDataUrl } from '../printing/print.service'
 import { parseRecentSalespersons, RECENT_SALESPERSONS_KEY } from './salesperson-history'
@@ -22,6 +22,8 @@ import { parseRecentSalespersons, RECENT_SALESPERSONS_KEY } from './salesperson-
  *    字符串、driver_use_default_page_size 存 '1' / '0'（缺省 false）。读侧
  *    rowsToAppSettings 条件产出归一值；写侧序列化 + 50-1200 值域校验
  *    （validateSettingsPatch）。
+ *  - scanner_case：扫码枪输入大小写强制模式，原样存 'none' / 'upper' / 'lower'；
+ *    缺省或脏值回落 'none'（不做转换）；写侧值域校验。
  *  - 旧 logo_path 行（单 Logo 时代残留）不再读写，DB 残留行无害（不做迁移）。
  */
 
@@ -41,11 +43,25 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   tcp_host: null,
   tcp_port: null,
   com_port: null,
-  auto_cut: true
+  auto_cut: true,
+  scanner_case: 'none'
 }
 
 /** 合法通道值（driver = 打印机驱动 GDI 渲染兜底——固件无中文字模、RAW 打不出中文的云热敏机兼容通道） */
 const VALID_CHANNELS: readonly string[] = ['spooler', 'tcp', 'serial', 'driver']
+
+/** settings 表 scanner_case 键 */
+export const SCANNER_CASE_KEY = 'scanner_case'
+
+/** 合法扫码大小写模式 */
+const VALID_SCANNER_CASES: readonly string[] = ['none', 'upper', 'lower']
+
+/** 脏值防御：scanner_case 缺省/非法时回落 'none'（不做转换） */
+export function parseScannerCase(raw: string | undefined): ScannerCase {
+  return raw !== undefined && VALID_SCANNER_CASES.includes(raw)
+    ? (raw as ScannerCase)
+    : 'none'
+}
 
 /** 脏值防御：printer_channel 非法时回落默认 spooler */
 function parseChannel(raw: string | undefined): PrinterChannel {
@@ -109,6 +125,12 @@ function echoInvalidValue(v: unknown): string {
  * 既有键不校验（printer_channel 走 parseChannel 静默回落——历史语义不变）。
  */
 export function validateSettingsPatch(patch: Partial<AppSettings>): void {
+  const scannerCase = patch.scanner_case
+  if (scannerCase !== undefined && !VALID_SCANNER_CASES.includes(scannerCase)) {
+    throw new Error(
+      `scanner_case 仅接受 none/upper/lower（不做转换/大写/小写），当前值：${echoInvalidValue(scannerCase)}`
+    )
+  }
   const dpi = patch.driver_dpi
   if (dpi !== undefined && dpi !== null) {
     if (typeof dpi !== 'number' || !Number.isInteger(dpi) || dpi < 50 || dpi > 1200) {
@@ -136,7 +158,8 @@ export function rowsToAppSettings(kv: Record<string, string>): AppSettings {
     tcp_host: nullableString(kv['tcp_host']),
     tcp_port: parsePort(kv['tcp_port']),
     com_port: nullableString(kv['com_port']),
-    auto_cut: parseBool(kv['auto_cut'], true)
+    auto_cut: parseBool(kv['auto_cut'], true),
+    scanner_case: parseScannerCase(kv[SCANNER_CASE_KEY])
   }
   // v2 driver 通道实验键条件产出：DB 无行 → 键缺省（可选字段，旧契约消费方
   // 零感知）；有行 → 归一值（dpi 数字或 null；页尺寸开关布尔，脏值回落 false）。
@@ -161,6 +184,9 @@ export function appSettingsPatchToKv(patch: Partial<AppSettings>): Record<string
   if (patch.tcp_port !== undefined) kv['tcp_port'] = String(patch.tcp_port ?? '')
   if (patch.com_port !== undefined) kv['com_port'] = str(patch.com_port)
   if (patch.auto_cut !== undefined) kv['auto_cut'] = patch.auto_cut ? '1' : '0'
+  if (patch.scanner_case !== undefined) {
+    kv[SCANNER_CASE_KEY] = parseScannerCase(patch.scanner_case)
+  }
   // v2 实验键序列化（生产入口先经 validateSettingsPatch 值域校验）：
   // driver_dpi null → ''（null ≡ '' 可空惯例，同 tcp_port）/ 数字 → 十进制字符串；
   // driver_use_default_page_size → '1' / '0'（auto_cut 模式）。

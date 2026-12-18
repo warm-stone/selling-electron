@@ -82,7 +82,8 @@ const SETTINGS: AppSettings = {
   tcp_host: '127.0.0.1',
   tcp_port: 19910,
   com_port: null,
-  auto_cut: true
+  auto_cut: true,
+  scanner_case: 'none'
 }
 
 const TEMPLATE_ROW: PrintTemplate = {

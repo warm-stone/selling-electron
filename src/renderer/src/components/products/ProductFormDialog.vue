@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import type { FormInstance, FormRules } from 'element-plus'
 import { ElMessage } from 'element-plus'
 import type { ProductRow, ProductTracking } from '../../../../shared/types'
@@ -44,6 +44,10 @@ const DEFAULT_TRACKING: ProductTracking = 'sn'
 
 const submitting = ref(false)
 const formRef = ref<FormInstance>()
+
+/** 条码输入框聚焦态：仅聚焦时把扫码桥结果写入条码（扫码枪输入范围） */
+const barcodeFocused = ref(false)
+let unsubscribeBarcode: (() => void) | undefined
 
 const form = reactive<ProductFormState>({
   barcode: '',
@@ -98,6 +102,10 @@ function centsToYuan(cents: number | null): number | null {
 watch(
   () => props.visible,
   (visible) => {
+    // 扫码桥仅本弹窗打开期间订阅；关闭/重开先退订防重复消费
+    unsubscribeBarcode?.()
+    unsubscribeBarcode = undefined
+    barcodeFocused.value = false
     if (!visible) return
     if (props.mode === 'create' || props.row === null) {
       Object.assign(form, {
@@ -121,8 +129,19 @@ watch(
         reason: ''
       })
     }
+    if (props.mode === 'create') {
+      // 商品条码扫码录入：主进程扫码桥已按设置【强制输入】完成大小写转换，
+      // 这里用转换后的码整体替换输入值（仅在条码框聚焦时生效，手动输入不经此路径）
+      unsubscribeBarcode = window.api.onBarcode((code) => {
+        if (barcodeFocused.value) form.barcode = code
+      })
+    }
   }
 )
+
+onBeforeUnmount(() => {
+  unsubscribeBarcode?.()
+})
 
 async function save(): Promise<void> {
   const valid = await formRef.value?.validate().catch(() => false)
@@ -228,7 +247,10 @@ function close(): void {
           v-model="form.barcode"
           :disabled="mode === 'edit'"
           maxlength="64"
+          data-testid="product-barcode-input"
           placeholder="扫码或手动输入，可留空"
+          @focus="barcodeFocused = true"
+          @blur="barcodeFocused = false"
         />
         <div
           v-if="mode === 'edit'"

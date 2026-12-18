@@ -373,6 +373,15 @@ export interface PrintTemplate {
  */
 export type PrinterChannel = 'spooler' | 'tcp' | 'serial' | 'driver'
 
+/**
+ * 扫码枪输入大小写强制模式（settings.scanner_case）。
+ * - 'none'：不做转换（默认，保持扫码枪原始输出）
+ * - 'upper'：仅扫码枪输入统一转大写
+ * - 'lower'：仅扫码枪输入统一转小写
+ * 仅作用于扫码枪输入（商品条码 / SN），手动输入与既有数据不变。
+ */
+export type ScannerCase = 'none' | 'upper' | 'lower'
+
 /** 应用设置（settings key-value 行 → 对象映射；settings:get/set 消费） */
 export interface AppSettings {
   shop_name: string
@@ -384,6 +393,8 @@ export interface AppSettings {
   tcp_port: number | null
   com_port: string | null
   auto_cut: boolean
+  /** 扫码枪输入大小写强制模式；默认 'none'（不做转换） */
+  scanner_case: ScannerCase
   /**
    * driver 通道实验：显式 DPI（printer-diagnostics v2——Electron print options
    * dpi Record 的标量来源，GDI 静默打印已知问题群 #31705/#50481/#39179 的

@@ -83,4 +83,42 @@ describe('attachScannerBridge 薄壳', () => {
     expect(onBarcode).not.toHaveBeenCalled()
     expect(sent).toEqual([])
   })
+
+  it('强制大写：回调与 IPC 推送均为转换后的码', () => {
+    const { win, emit, sent } = createFakeWindow()
+    const onBarcode = vi.fn()
+    attachScannerBridge(win, onBarcode, () => 'upper')
+
+    burst(emit, 'abcde')
+
+    expect(onBarcode).toHaveBeenCalledWith('ABCDE')
+    expect(sent).toEqual([{ channel: 'scanner:barcode', args: ['ABCDE'] }])
+  })
+
+  it('强制小写：回调与 IPC 推送均为转换后的码', () => {
+    const { win, emit, sent } = createFakeWindow()
+    const onBarcode = vi.fn()
+    attachScannerBridge(win, onBarcode, () => 'lower')
+
+    burst(emit, 'AbCdE')
+
+    expect(onBarcode).toHaveBeenCalledWith('abcde')
+    expect(sent).toEqual([{ channel: 'scanner:barcode', args: ['abcde'] }])
+  })
+
+  it('每次扫码实时读取模式：设置修改后下一次扫码即生效（无需重启）', () => {
+    const { win, emit, sent } = createFakeWindow()
+    const onBarcode = vi.fn()
+    let mode: 'none' | 'upper' | 'lower' = 'none'
+    attachScannerBridge(win, onBarcode, () => mode)
+
+    burst(emit, 'abcde')
+    mode = 'upper'
+    burst(emit, 'abcde')
+    mode = 'lower'
+    burst(emit, 'AbCdE')
+
+    expect(onBarcode.mock.calls.map((c) => c[0])).toEqual(['abcde', 'ABCDE', 'abcde'])
+    expect(sent.map((s) => s.args[0])).toEqual(['abcde', 'ABCDE', 'abcde'])
+  })
 })

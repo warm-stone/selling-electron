@@ -7,6 +7,7 @@ import type Database from 'better-sqlite3'
  *   shop_name / shop_phone / receipt_note / logo_path /
  *   printer_channel('spooler'|'tcp'|'serial'|'driver') / printer_name /
  *   tcp_host / tcp_port / com_port / auto_cut /
+ *   scanner_case('none'|'upper'|'lower') /
  *   driver_dpi / driver_use_default_page_size（printer-diagnostics v2 新增
  *   driver 通道实验键——既有 KV set() upsert 直写，零迁移零表结构改动）
  *
